@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_optional_user
@@ -95,7 +96,7 @@ async def list_discussions(
             or_(
                 Discussion.access_type == "open",
                 Discussion.user_id == viewer.id,
-                Discussion.invited_users.has_any(viewer_ident),
+                Discussion.invited_users.op("?|")(array(viewer_ident)),
             )
         )
     else:

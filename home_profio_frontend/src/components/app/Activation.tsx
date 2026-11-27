@@ -8,6 +8,7 @@ import {
   getActivationStatus,
   fetchCurrentUser,
   sendActivationCode,
+  setCachedUser,
   verifyAccount,
   type ActivationStatus,
   type User,
@@ -30,8 +31,16 @@ export function usePendingActivation(user: User) {
   const [activated, setActivated] = useState(false);
   useEffect(() => {
     const on = () => setActivated(true);
+    const onUser = (e: Event) => {
+      const u = (e as CustomEvent<User>).detail;
+      if (u && !u.otp_pending) setActivated(true);
+    };
     window.addEventListener(ACTIVATED, on);
-    return () => window.removeEventListener(ACTIVATED, on);
+    window.addEventListener("proofolio:user-updated", onUser);
+    return () => {
+      window.removeEventListener(ACTIVATED, on);
+      window.removeEventListener("proofolio:user-updated", onUser);
+    };
   }, []);
   return !!user.otp_pending && !activated;
 }
@@ -480,7 +489,16 @@ export function ActivateButton({
         {children}
       </button>
       <AnimatePresence>
-        {open && <OtpDialog user={user} onVerified={() => setOpen(false)} onClose={() => setOpen(false)} />}
+        {open && (
+          <OtpDialog
+            user={user}
+            onVerified={(u) => {
+              setCachedUser(u);
+              setOpen(false);
+            }}
+            onClose={() => setOpen(false)}
+          />
+        )}
       </AnimatePresence>
     </>
   );
@@ -602,7 +620,16 @@ export function ActivationBanner({ user }: { user: User }) {
             </button>
           </div>
           <AnimatePresence>
-            {open && <OtpDialog user={user} onVerified={() => setOpen(false)} onClose={() => setOpen(false)} />}
+            {open && (
+              <OtpDialog
+                user={user}
+                onVerified={(u) => {
+                  setCachedUser(u);
+                  setOpen(false);
+                }}
+                onClose={() => setOpen(false)}
+              />
+            )}
           </AnimatePresence>
         </motion.div>
       )}

@@ -54,7 +54,7 @@ async def _live(db: AsyncSession, user: User) -> list[OtpLog]:
             .order_by(OtpLog.created_at.desc())
         )
     ).scalars().all()
-    return [o for o in rows if not (user.otp_pending and o.purpose in ("activation", "registration"))]
+    return [o for o in rows if o.purpose not in ("activation", "registration")]
 
 
 @router.get("", response_model=list[CodeOut])

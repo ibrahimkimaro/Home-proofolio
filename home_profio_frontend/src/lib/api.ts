@@ -204,8 +204,10 @@ export interface OtpRecipient {
 }
 
 /** Activate a suspended account. 400 = wrong code, 410 = code expired or cancelled (ask for a new one). */
-export function verifyAccount(code: string) {
-  return request<User>("/auth/verify-account", { method: "POST", body: JSON.stringify({ code }) });
+export async function verifyAccount(code: string): Promise<User> {
+  const user = await request<User>("/auth/verify-account", { method: "POST", body: JSON.stringify({ code }) });
+  setCachedUser(user);
+  return user;
 }
 
 /** Where the member's activation code is. Never contains the code: an admin delivers it by hand. */

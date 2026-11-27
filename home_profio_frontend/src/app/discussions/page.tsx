@@ -33,6 +33,7 @@ import {
   toggleDiscussionVote,
   deleteDiscussion,
   type DiscussionThreadItem,
+  ApiError,
 } from "@/lib/api";
 
 const CATEGORIES = [
@@ -77,6 +78,7 @@ function DiscussionsContent({ user }: { user: any }) {
   const [newAccessType, setNewAccessType] = useState<"open" | "invited">("open");
   const [newInvitedUsers, setNewInvitedUsers] = useState("");
   const [newTags, setNewTags] = useState("");
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Load threads from backend
   const loadThreads = () => {
@@ -107,7 +109,10 @@ function DiscussionsContent({ user }: { user: any }) {
   }, [threadIdParam]);
 
   useEffect(() => {
-    const handleOpen = () => setIsNewModalOpen(true);
+    const handleOpen = () => {
+      setModalError(null);
+      setIsNewModalOpen(true);
+    };
     window.addEventListener("open-new-discussion", handleOpen);
     return () => window.removeEventListener("open-new-discussion", handleOpen);
   }, []);
@@ -140,7 +145,11 @@ function DiscussionsContent({ user }: { user: any }) {
 
   const handleCreateThread = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newContent.trim()) return;
+    setModalError(null);
+    if (!newTitle.trim() || !newContent.trim()) {
+      setModalError("Please provide both a topic title and details.");
+      return;
+    }
 
     const invitedList =
       newAccessType === "invited" && newInvitedUsers.trim()
@@ -170,8 +179,20 @@ function DiscussionsContent({ user }: { user: any }) {
       setNewTags("");
       setNewAccessType("open");
       setNewInvitedUsers("");
+      setModalError(null);
     } catch (err) {
       console.error("Failed to create discussion:", err);
+      if (err instanceof ApiError) {
+        if (err.status === 401) {
+          setModalError("You must be signed in to create a discussion. Please sign in first.");
+        } else if (err.status === 403) {
+          setModalError("Account verification required: please activate your account before posting discussions.");
+        } else {
+          setModalError(err.message || "Failed to create discussion.");
+        }
+      } else {
+        setModalError("Failed to create discussion. Check your connection and try again.");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -610,6 +631,14 @@ function DiscussionsContent({ user }: { user: any }) {
             </div>
 
             <form onSubmit={handleCreateThread} className="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1">
+              {modalError && (
+                <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-700 flex items-center justify-between">
+                  <span>{modalError}</span>
+                  <button type="button" onClick={() => setModalError(null)} className="text-red-700 hover:opacity-80">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate mb-1">
                   Topic / Question *

@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Body, Cookie, Depends, HTTPException, Query, Request, Response, status
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -22,7 +22,7 @@ from app.core.security import (
     hash_session_token,
     verify_password,
 )
-from app.models.activity import SecurityEvent
+from app.models.activity import Notification, SecurityEvent
 from app.models.otp import OtpLog
 from app.models.profile import Profile, Visibility
 from app.models.session import Session as SessionModel
@@ -372,14 +372,30 @@ async def verify_account(
             await db.commit()
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "That code doesn't match. Check it and try again.")
 
+        now = datetime.now(timezone.utc)
         otp.is_verified = True
-        otp.verified_at = datetime.now(timezone.utc)
+        otp.verified_at = now
         current_user.otp_pending = False
         current_user.activation_deadline = None
+
+        # Expire any other unverified activation/registration codes so they don't linger
+        await db.execute(
+            update(OtpLog)
+            .where(OtpLog.user_id == current_user.id, OtpLog.is_verified.is_(False), OtpLog.expires_at > now)
+            .values(expires_at=now)
+        )
+        # Mark earlier activation notifications as read so the bell and reminders don't prompt for them
+        await db.execute(
+            update(Notification)
+            .where(Notification.user_id == current_user.id, Notification.kind == "activation", Notification.read_at.is_(None))
+            .values(read_at=now, delivered_at=func.coalesce(Notification.delivered_at, now))
+        )
+
         throttle.clear(key)
         notify(db, current_user.id, "activated", "Your account is active",
                "You can now publish your work and make your profile public.", "/profile")
         await db.commit()
+        await realtime.push([realtime.to_user(current_user.id, "notifications_changed")])
 
     result = await db.execute(
         select(User).options(selectinload(User.profile)).where(User.id == current_user.id)
